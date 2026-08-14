@@ -1,5 +1,6 @@
 from pydantic import BaseModel, ConfigDict, Field
 
+
 class CategoryRegister(BaseModel):
     category_name: str = Field(
         ...,

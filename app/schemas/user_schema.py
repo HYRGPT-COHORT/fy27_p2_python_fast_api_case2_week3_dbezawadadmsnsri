@@ -1,10 +1,16 @@
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, EmailStr,Field
 
-class UserCreate(BaseModel):
-    name: str = Field(min_length=2, max_length=100)
-    email: EmailStr
-    password: str = Field(min_length=8, max_length=50)
-    mobile: str = Field(min_length=10, max_length=15)
+
+
+class UserResponse(BaseModel):
+    id: int
+    name: str
+    email: str
+    mobile: str | None
+    role: str
+
+    class Config:
+        from_attributes = True
 
 
 class UserLogin(BaseModel):
@@ -12,15 +18,11 @@ class UserLogin(BaseModel):
     password: str
 
 
-class UserResponse(BaseModel):
-    id: int
+class UserCreate(UserLogin):
     name: str
-    email: EmailStr
-    mobile: str
-
-    model_config = ConfigDict(from_attributes=True)
+    mobile: str | None = Field(None, min_length=10, max_length=15)
 
 
 class LoginResponse(BaseModel):
-    message: str
-    user: UserResponse
+    access_token: str   
+    token_type: str      

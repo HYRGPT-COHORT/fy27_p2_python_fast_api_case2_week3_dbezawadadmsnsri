@@ -1,0 +1,15 @@
+2026-08-13 14:52:08,050 | INFO | routers.product_router | Admin id=3 is creating product: 'pixel 9'
+2026-08-13 14:52:08,063 | INFO | routers.product_router | Product created: 'pixel 9' id=14 by admin_id=3
+2026-08-13 14:54:38,820 | INFO | routers.product_router | Fetching all products
+2026-08-13 14:55:01,914 | INFO | routers.product_router | Admin id=3 is creating product: 'pixel 9'
+2026-08-13 14:55:01,918 | WARNING | routers.product_router | Product already exists: 'pixel 9'
+2026-08-13 14:55:14,464 | INFO | routers.product_router | Admin id=3 is creating product: 'pixel 10'
+2026-08-13 14:55:14,471 | ERROR | main | Database error on http://127.0.0.1:8000/api/products/create/ | (psycopg2.errors.ForeignKeyViolation) insert or update on table "products" violates foreign key constraint "products_category_id_fkey"
+DETAIL:  Key (category_id)=(55) is not present in table "categories".
+
+[SQL: INSERT INTO products (product_name, description, price, available_quantity, product_url, category_id) VALUES (%(product_name)s, %(description)s, %(price)s, %(available_quantity)s, %(product_url)s, %(category_id)s) RETURNING products.id]
+[parameters: {'product_name': 'pixel 10', 'description': '64gb smartphone', 'price': 70000, 'available_quantity': 20, 'product_url': 'string', 'category_id': 55}]
+(Background on this error at: https://sqlalche.me/e/20/gkpj)
+2026-08-13 14:55:53,334 | INFO | routers.product_router | Admin id=3 is creating product: 'pixel 9'
+2026-08-13 14:55:53,337 | WARNING | routers.product_router | Product already exists: 'pixel 9'
+2026-08-13 23:57:29,983 | WARNING | main | Validation error on http://127.0.0.1:8000/api/users/register | [{'type': 'string_too_short', 'loc': ('body', 'mobile'), 'msg': 'String should have at least 10 characters', 'input': '1234', 'ctx': {'min_length': 10}}]

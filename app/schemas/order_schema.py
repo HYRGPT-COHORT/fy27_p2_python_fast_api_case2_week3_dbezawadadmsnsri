@@ -1,32 +1,26 @@
 from pydantic import BaseModel
 from datetime import datetime
+from typing import Optional, List
 
 
-class OrderCreate(BaseModel):        
-    user_id: int
-    payment_method: str
-
-
-class OrderDetailRead(BaseModel):   
-    order_detail_id: int
+class OrderDetailRead(BaseModel):
+    id: int
+    order_id: int
     product_id: int
     quantity: int
-    price: int
+    price: float
 
-    model_config = {"from_attributes": True}
+    class Config:
+        from_attributes = True
 
 
-class OrderRead(BaseModel):         
+class OrderRead(BaseModel):
     order_id: int
     user_id: int
     order_date: datetime
     payment_method: str
-    Total_amount: int
-    details: list[OrderDetailRead]
+    Total_amount: float
+    order_details: Optional[List[OrderDetailRead]] = []
 
-    model_config = {"from_attributes": True}
-
-
-class CheckoutResponse(BaseModel):    
-    message: str
-    order: OrderRead
+    class Config:
+        from_attributes = True

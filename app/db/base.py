@@ -16,6 +16,8 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
 # Dependency – inject into your routes
+
+
 def get_db():
     db = SessionLocal()
     try:

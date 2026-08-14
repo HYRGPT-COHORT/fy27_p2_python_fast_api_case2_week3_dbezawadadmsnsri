@@ -13,24 +13,8 @@ class Product(Base):
     price =Column(Integer)
     available_quantity =Column(Integer)
     product_url=Column(String)
-    category_id = Column(
-        Integer,
-        ForeignKey("categories.id"),
-        nullable=False,
-        index=True
-    )
+    category_id = Column(Integer,ForeignKey("categories.id"),nullable=False,index=True)
 
-    category = relationship(
-        "Category",
-        back_populates="products"
-    )
-
-    cart_items = relationship(
-        "Cart",
-        back_populates="product"
-    )
-
-    order_details = relationship(
-        "OrderDetail",
-        back_populates="product"
-    )
+    category = relationship("Category",back_populates="products")
+    cart_items = relationship("Cart",back_populates="product")
+    order_details = relationship("OrderDetail",back_populates="product")

@@ -10,6 +10,8 @@ class Order(Base):
     order_date=Column(DateTime,nullable=False)
     payment_method=Column(String)
     Total_amount=Column(Integer,nullable=False)
+
+    
     user= relationship("User",back_populates="orders")
     details=relationship("OrderDetail",back_populates="order")
 

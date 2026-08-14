@@ -1,116 +1,100 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, status
 from sqlalchemy.orm import Session
-from datetime import datetime
 
 from db.base import get_db
-from models.cart import Cart
-from models.user import User
-from models.product import Product
 from models.order import Order, OrderDetail
-from schemas.order_schema import OrderCreate, CheckoutResponse, OrderRead
+from models.cart import Cart
+from models.product import Product
+from schemas.order_schema import OrderRead
+from utils.auth import get_current_user
+from models.user import User
+from utils.logger import get_logger
+
+logger = get_logger(__name__)
+
+order_router = APIRouter(prefix="/api/orders", tags=["Orders"])
 
 
-order_router = APIRouter(
-    prefix="/api/orders",
-    tags=["Orders"],
-)
+def log_order_background(user_id: int, order_id: int, total: float):
+    logger.info(
+        f"[BACKGROUND] Order placed | user_id={user_id} | "
+        f"order_id={order_id} | total=₹{total}"
+    )
 
 
-#post place an order
-@order_router.post("/checkout", response_model=CheckoutResponse, status_code=status.HTTP_201_CREATED)
-def checkout(payload: OrderCreate, db: Session = Depends(get_db)):
 
-    # 1 — Check user exists
-    user = db.query(User).filter(User.id == payload.user_id).first()
-    if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"User with id {payload.user_id} not found",
-        )
+@order_router.post("/checkout", status_code=status.HTTP_201_CREATED, summary="Checkout")
+async def checkout(
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    logger.info(f"Checkout initiated by user_id={current_user.id}")
 
-    # 2 — Fetch cart items
-    cart_items = db.query(Cart).filter(Cart.user_id == payload.user_id).all()
+    cart_items = db.query(Cart).filter(Cart.user_id == current_user.id).all()
     if not cart_items:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Cart is empty. Add items before checkout.",
-        )
+        logger.warning(f"Checkout failed — empty cart for user_id={current_user.id}")
+        raise HTTPException(status_code=400, detail="Cart is empty")
 
-    # 3 — Validate products & calculate total
-    total_amount = 0
-    order_lines = []
+    total_price = 0
+    order_details = []
 
     for item in cart_items:
         product = db.query(Product).filter(Product.id == item.product_id).first()
-        if product is None:
+        if not product:
+            raise HTTPException(status_code=404, detail=f"Product id {item.product_id} not found")
+        if product.available_quantity < item.quantity:
             raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Product with id {item.product_id} no longer exists",
+                status_code=400,
+                detail=f"Insufficient stock for '{product.product_name}'"
             )
-        line_total = product.price * item.quantity
-        total_amount += line_total
-        order_lines.append((item, product, line_total))
+        total_price += product.price * item.quantity
+        product.available_quantity -= item.quantity
+        order_details.append(
+            OrderDetail(product_id=item.product_id, quantity=item.quantity, price=product.price)
+        )
 
-    # 4 — Create Order
-    new_order = Order(
-        user_id=payload.user_id,
-        order_date=datetime.now(),
-        payment_method=payload.payment_method,
-        Total_amount=total_amount,
-    )
+    new_order = Order(user_id=current_user.id, total_price=total_price)
     db.add(new_order)
     db.flush()
 
-    # 5 — Create OrderDetails
-    for item, product, line_total in order_lines:
-        detail = OrderDetail(
-            order_id=new_order.order_id,
-            product_id=item.product_id,
-            quantity=item.quantity,
-            price=product.price,
-        )
+    for detail in order_details:
+        detail.order_id = new_order.id
         db.add(detail)
 
-    # 6 — Clear cart
-    for item in cart_items:
-        db.delete(item)
-
+    db.query(Cart).filter(Cart.user_id == current_user.id).delete()
     db.commit()
     db.refresh(new_order)
 
-    return {"message": "Order placed successfully ", "order": new_order}
 
-#get order history
+    background_tasks.add_task(log_order_background, current_user.id, new_order.id, total_price)
 
-@order_router.get("/{user_id}", response_model=list[OrderRead])
-def get_order_history(user_id: int, db: Session = Depends(get_db)):
+    logger.info(f"Order #{new_order.id} created successfully for user_id={current_user.id}")
+    return {"message": "Order placed successfully", "order_id": new_order.id, "total": total_price}
 
-    user = db.query(User).filter(User.id == user_id).first()
-    if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"User with id {user_id} not found",
-        )
 
+
+@order_router.get("/{user_id}", summary="Get Order History")
+async def get_order_history(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    logger.info(f"Order history requested for user_id={user_id} by user_id={current_user.id}")
     orders = db.query(Order).filter(Order.user_id == user_id).all()
-    if not orders:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"No orders found for user {user_id}",
-        )
-
     return orders
 
 
-#get order details
-@order_router.get("/details/{order_id}", response_model=OrderRead)
-def get_order_details(order_id: int, db: Session = Depends(get_db)):
 
-    order = db.query(Order).filter(Order.order_id == order_id).first()
-    if order is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Order with id {order_id} not found",
-        )
-
+@order_router.get("/details/{order_id}", summary="Get Order Details")
+async def get_order_details(
+    order_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    logger.info(f"Order detail requested | order_id={order_id} by user_id={current_user.id}")
+    order = db.query(Order).filter(Order.id == order_id).first()
+    if not order:
+        logger.warning(f"Order not found | order_id={order_id}")
+        raise HTTPException(status_code=404, detail="Order not found")
     return order
